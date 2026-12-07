@@ -56,13 +56,19 @@ class ValidationGroup {
     this.isOptional = false;
   }
 
+  optional() {
+    this.isOptional = true;
+    return this;
+  }
+
   async execValidationChain() {
+    if (this.isOptional && (this.value === undefined || this.value === null)) return true;
     for (let v of this.validatorChain) {
       try {
         const result = await v.run();
         this.logger.verbose(`koa-validate: validating => ${v.ns}/${v.name}, ${result === true ? 'PASS' : 'BLOCKED'}`);
         if (result === true) {
-          return true;
+          continue;
         } else if (result === false) {
           // we throw an error with default error message
           return new Error(this.defaultErr);
@@ -79,6 +85,7 @@ class ValidationGroup {
         return new Error(this.defaultErr);
       }
     }
+    return true;
   }
 
   pushValidator(ns, name, params) {
@@ -96,10 +103,11 @@ const ValidationGroupProxy = (obj) => {
   const handler = {
     get(target, propKey, receiver) {
       if (propKey in target) {
-        return target[propKey];
+        return Reflect.get(target, propKey, receiver);
       }
       return function(_name, ...args) {
-        return target.pushValidator(propKey, _name, args);
+        target.pushValidator(propKey, _name, args);
+        return receiver;
       };
     }
   };
@@ -151,7 +159,7 @@ const KoaValidate = ({koa, validator, logger}) => {
     ctx.validate = async (terminate) => {
       if (terminate === undefined) terminate = true;
       logger.verbose(`koa-validate: started`);
-      for (group of ctx.__requestValidators) {
+      for (const group of ctx.__requestValidators || []) {
         const res = await group.execValidationChain();
         if (res !== true) {
           if (terminate === true) {
