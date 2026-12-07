@@ -56,7 +56,13 @@ class ValidationGroup {
     this.isOptional = false;
   }
 
+  optional() {
+    this.isOptional = true;
+    return this;
+  }
+
   async execValidationChain() {
+    if (this.isOptional && (this.value === undefined || this.value === null)) return true;
     for (let v of this.validatorChain) {
       try {
         const result = await v.run();
@@ -97,7 +103,7 @@ const ValidationGroupProxy = (obj) => {
   const handler = {
     get(target, propKey, receiver) {
       if (propKey in target) {
-        return target[propKey];
+        return Reflect.get(target, propKey, receiver);
       }
       return function(_name, ...args) {
         target.pushValidator(propKey, _name, args);
